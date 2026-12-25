@@ -1,4 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
-Sitemap: https://suitsafari.vercel.app/api/sitemap
+Sitemap: https://suitsafari.vercel.app/sitemap.xml

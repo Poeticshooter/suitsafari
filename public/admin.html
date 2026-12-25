@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>SuitSafari — Leads (owner only)</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:#f7f2e7;color:#17150f}
+.wrap{width:min(960px,100% - 32px);margin:2rem auto}
+h1{font-family:Georgia,serif}
+.card{background:#fffdf7;border:1px solid #e3d9c4;border-radius:16px;padding:1.2rem;margin-bottom:1rem}
+label{font-weight:700;display:block;margin-bottom:.4rem}
+input{width:100%;box-sizing:border-box;padding:.8rem;border:1.5px solid #e3d9c4;border-radius:10px;font:inherit}
+button{background:#17150f;color:#f7f2e7;border:0;border-radius:999px;padding:.8rem 1.4rem;font-weight:700;cursor:pointer;margin-top:.8rem}
+.lead{border-bottom:1px dashed #e3d9c4;padding:.9rem 0}
+.lead:last-child{border-bottom:0}
+.meta{color:#6b6455;font-size:.9rem}
+a{color:#8a5f1d;font-weight:700}
+.err{color:#b3261e;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SuitSafari leads</h1>
+  <p>Owner only. Enter the owner token to view the latest measurement bookings. The token is kept in this tab's session storage only — never sent anywhere except this site's admin API.</p>
+  <div class="card">
+    <label for="token">Owner token</label>
+    <input id="token" type="password" autocomplete="current-password" placeholder="OWNER_TOKEN">
+    <button id="load" type="button">Load leads</button>
+    <button id="forget" type="button" style="background:#e3d9c4;color:#17150f">Forget token</button>
+    <p class="err" id="err"></p>
+  </div>
+  <div class="card" id="results" hidden></div>
+</div>
+<script>
+'use strict';
+var tokenInput = document.getElementById('token');
+var err = document.getElementById('err');
+var results = document.getElementById('results');
+tokenInput.value = sessionStorage.getItem('suitsafari-owner-token') || '';
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+document.getElementById('forget').addEventListener('click', function () {
+  sessionStorage.removeItem('suitsafari-owner-token');
+  tokenInput.value = '';
+  results.hidden = true;
+});
+
+document.getElementById('load').addEventListener('click', function () {
+  var token = tokenInput.value.trim();
+  err.textContent = '';
+  if (!token) { err.textContent = 'Enter the owner token.'; return; }
+  sessionStorage.setItem('suitsafari-owner-token', token);
+  fetch('/api/admin-leads', { headers: { 'x-owner-token': token } })
+    .then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        return { status: r.status, body: body };
+      });
+    })
+    .then(function (result) {
+      if (result.status !== 200) {
+        err.textContent = (result.body && result.body.error) || 'Could not load leads.';
+        results.hidden = true;
+        return;
+      }
+      var leads = result.body.leads || [];
+      results.hidden = false;
+      if (!leads.length) { results.innerHTML = '<p>No leads yet.</p>'; return; }
+      results.innerHTML = leads.map(function (lead) {
+        var phone = esc(lead.phone);
+        var when = lead.created_at ? new Date(lead.created_at).toLocaleString('en-IN') : '';
+        return '<div class="lead"><strong>' + esc(lead.name) + '</strong> · ' + esc(lead.service) +
+          '<div class="meta">📅 ' + esc(lead.preferred_date) + ' · ' + esc(lead.preferred_slot) +
+          (lead.area ? ' · 📍 ' + esc(lead.area) : '') + '</div>' +
+          (lead.message ? '<div>' + esc(lead.message) + '</div>' : '') +
+          '<div class="meta">Received ' + esc(when) + ' · ' +
+          '<a href="tel:+91' + phone + '">Call +91 ' + phone + '</a> · ' +
+          '<a target="_blank" rel="noopener" href="https://wa.me/91' + phone + '?text=' +
+          encodeURIComponent('Hi ' + (lead.name || '') + ', this is SuitSafari about your measurement booking.') +
+          '">WhatsApp</a></div></div>';
+      }).join('');
+    })
+    .catch(function () { err.textContent = 'Network problem. Try again.'; });
+});
+</script>
+</body>
+</html>
